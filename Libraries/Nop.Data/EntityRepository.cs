@@ -149,7 +149,9 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
         }
 
         if (getCacheKey == null)
+        {
             return await getEntityAsync();
+        }
 
         ICacheKeyService cacheKeyService = useShortTermCache ? _shortTermCacheManager : _staticCacheManager;
 
@@ -633,7 +635,7 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
             return;
 
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-        
+
         if (typeof(TEntity).GetInterface(nameof(ISoftDeletedEntity)) == null)
             await _dataProvider.BulkDeleteEntitiesAsync(entities);
         else
