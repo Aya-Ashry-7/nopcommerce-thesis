@@ -208,13 +208,15 @@ public abstract partial class BaseDataProvider
             .UseConnectionString(LinqToDbDataProvider, DataSettings.ConnectionString)
             .UseMappingSchema(NopMappingSchema.GetMappingSchema(ConfigurationName, LinqToDbDataProvider));
 
+        if (ThesisSqlCommandObserver.IsActive)
+            options = options.UseInterceptor(new ThesisSqlCommandInterceptor());
+
         return new DataContext(options)
         {
             CommandTimeout = DataSettingsManager.GetSqlCommandTimeout()
         }
         .GetTable<TEntity>();
     }
-
     /// <summary>
     /// Inserts record into table. Returns inserted entity with identity
     /// </summary>
