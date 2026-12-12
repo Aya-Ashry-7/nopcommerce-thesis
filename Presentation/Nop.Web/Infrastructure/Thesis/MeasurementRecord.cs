@@ -14,6 +14,8 @@ public partial record MeasurementRecord
 
     public long? ReviewCount { get; init; }
 
+    public bool? ProductReviewsCacheHit { get; init; }
+
     public IDictionary<string, long> TimingsMs { get; init; } = new Dictionary<string, long>();
 
     public long TotalSqlCommandCount { get; init; }

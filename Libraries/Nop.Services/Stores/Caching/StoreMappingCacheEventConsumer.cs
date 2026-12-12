@@ -21,6 +21,9 @@ public partial class StoreMappingCacheEventConsumer : CacheEventConsumer<StoreMa
         await RemoveAsync(NopStoreDefaults.StoreMappingIdsCacheKey, entity.EntityId, entity.EntityName);
         await RemoveAsync(NopStoreDefaults.StoreMappingExistsCacheKey, entity.EntityName);
 
+        if (entity.EntityName.Equals(nameof(Nop.Core.Domain.Catalog.Product)))
+            await RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, entity.EntityId);
+
         if (entity.EntityName.Equals(nameof(Category)))
             await RemoveByPrefixAsync(NopCatalogDefaults.ChildCategoryIdLookupByStorePrefix, entity.StoreId);
     }

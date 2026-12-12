@@ -427,6 +427,23 @@ public static partial class NopCatalogDefaults
     /// </remarks>
     public static string ProductReviewTypeMappingByReviewIdPrefix => new("Nop.productreviewreviewtypemapping.byreviewid.");
 
+    /// <summary>
+    /// Key for approved product reviews displayed on the product details page
+    /// </summary>
+    /// <remarks>
+    /// {0} : product ID
+    /// {1} : store ID
+    /// {2} : customer role IDs
+    /// {3} : ignore ACL?
+    /// {4} : sort reviews by created date ascending?
+    /// </remarks>
+    public static CacheKey ProductReviewsForDetailsCacheKey => new("Nop.productreview.details.byproduct.{0}-{1}-{2}-{3}-{4}");
+
+    /// <summary>
+    /// Gets a key pattern to clear product reviews displayed on the product details page
+    /// </summary>
+    public static string ProductReviewsForDetailsPrefix => "Nop.productreview.details.byproduct.{0}-";
+
     #endregion
 
     #region Specification attributes

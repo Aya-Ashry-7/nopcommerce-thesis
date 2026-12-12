@@ -1,5 +1,7 @@
-﻿using Nop.Core.Domain.Security;
+﻿using Nop.Core.Domain.Catalog;
+using Nop.Core.Domain.Security;
 using Nop.Services.Caching;
+using Nop.Services.Catalog;
 
 namespace Nop.Services.Security.Caching;
 
@@ -17,5 +19,8 @@ public partial class AclRecordCacheEventConsumer : CacheEventConsumer<AclRecord>
     {
         await RemoveAsync(NopSecurityDefaults.AclRecordCacheKey, entity.EntityId, entity.EntityName);
         await RemoveAsync(NopSecurityDefaults.EntityAclRecordExistsCacheKey, entity.EntityName);
+
+        if (entity.EntityName.Equals(nameof(Product)))
+            await RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, entity.EntityId);
     }
 }

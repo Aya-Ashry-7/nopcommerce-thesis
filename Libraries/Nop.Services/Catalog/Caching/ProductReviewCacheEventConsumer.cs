@@ -16,6 +16,7 @@ public partial class ProductReviewCacheEventConsumer : CacheEventConsumer<Produc
     protected override async Task ClearCacheAsync(ProductReview entity)
     {
         await RemoveAsync(NopCatalogDefaults.ProductReviewTypeMappingByReviewIdCacheKey, entity.Id);
+        await RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, entity.ProductId);
         await base.ClearCacheAsync(entity);
     }
 }

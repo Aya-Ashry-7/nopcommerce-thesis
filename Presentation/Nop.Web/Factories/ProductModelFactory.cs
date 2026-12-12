@@ -1750,11 +1750,27 @@ public partial class ProductModelFactory : IProductModelFactory
         };
 
         var currentStore = await _storeContext.GetCurrentStoreAsync();
+        var currentCustomer = await _workContext.GetCurrentCustomerAsync();
+        var customerRoleIds = await _customerService.GetCustomerRoleIdsAsync(currentCustomer);
+        var storeId = _catalogSettings.ShowProductReviewsPerStore ? currentStore.Id : 0;
+        var cacheKey = _staticCacheManager.PrepareKeyForDefaultCache(
+            NopCatalogDefaults.ProductReviewsForDetailsCacheKey,
+            product.Id,
+            storeId,
+            string.Join("-", customerRoleIds.Order()),
+            _catalogSettings.IgnoreAcl,
+            _catalogSettings.ProductReviewsSortByCreatedDateAscending);
+        var productReviewsCacheHit = true;
 
-        var productReviews = await _productReviewService.GetAllProductReviewsAsync(
-            approved: true,
-            productId: product.Id,
-            storeId: _catalogSettings.ShowProductReviewsPerStore ? currentStore.Id : 0);
+        var productReviews = await _staticCacheManager.GetAsync(cacheKey, async () =>
+        {
+            productReviewsCacheHit = false;
+            return (await _productReviewService.GetAllProductReviewsAsync(
+                approved: true,
+                productId: product.Id,
+                storeId: storeId)).ToList();
+        });
+        ThesisProfilingCollector.SetMetric("ProductReviews.CacheHit", productReviewsCacheHit ? 1 : 0);
 
         //get all review types
         foreach (var reviewType in await _reviewTypeService.GetAllReviewTypesAsync())
@@ -1769,8 +1785,6 @@ public partial class ProductModelFactory : IProductModelFactory
                 IsRequired = reviewType.IsRequired,
             });
         }
-
-        var currentCustomer = await _workContext.GetCurrentCustomerAsync();
 
         //filling data from db
         foreach (var pr in productReviews)
