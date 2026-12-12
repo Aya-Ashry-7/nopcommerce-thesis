@@ -1,6 +1,7 @@
 ﻿using FluentAssertions;
 using Nop.Core;
 using Nop.Core.Caching;
+using Nop.Core.Diagnostics;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Customers;
 using Nop.Core.Domain.Media;
@@ -112,6 +113,39 @@ public class ProductModelFactoryTests : WebTest
         model.ProductId.Should().Be(product.Id);
 
         model.Items.Any().Should().BeTrue();
+    }
+
+    [Test]
+    public async Task ProductReviewsForDetailsAreCachedByTheProductModelFactory()
+    {
+        var productId = (await _productReviewService.GetProductReviewByIdAsync(1)).ProductId;
+        var product = await _productService.GetProductByIdAsync(productId);
+        var cacheManager = GetService<IStaticCacheManager>();
+        await cacheManager.RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, productId);
+
+        try
+        {
+            using (ThesisProfilingCollector.BeginScope("CacheTest", "Tier0", productId))
+            {
+                var firstModel = await _productModelFactory.PrepareProductReviewsModelAsync(product);
+                var firstSnapshot = ThesisProfilingCollector.GetSnapshot();
+
+                firstSnapshot.Metrics["ProductReviews.CacheHit"].Should().Be(0);
+
+                using (ThesisProfilingCollector.BeginScope("CacheTest", "Tier0", productId))
+                {
+                    var secondModel = await _productModelFactory.PrepareProductReviewsModelAsync(product);
+                    var secondSnapshot = ThesisProfilingCollector.GetSnapshot();
+
+                    secondSnapshot.Metrics["ProductReviews.CacheHit"].Should().Be(1);
+                    secondModel.Items.Select(review => review.Id).Should().Equal(firstModel.Items.Select(review => review.Id));
+                }
+            }
+        }
+        finally
+        {
+            await cacheManager.RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, productId);
+        }
     }
 
     [Test]

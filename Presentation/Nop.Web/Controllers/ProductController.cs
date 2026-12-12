@@ -234,6 +234,7 @@ public partial class ProductController : BasePublicController
                 DatasetTier = profilingSnapshot.DatasetTier,
                 ProductId = profilingSnapshot.ProductId,
                 ReviewCount = profilingSnapshot.Metrics.TryGetValue("ProductReviews.Count", out var reviewCount) ? reviewCount : null,
+                ProductReviewsCacheHit = profilingSnapshot.Metrics.TryGetValue("ProductReviews.CacheHit", out var cacheHit) ? cacheHit == 1 : null,
                 TimingsMs = new Dictionary<string, long>(profilingSnapshot.TimingsMs),
                 TotalSqlCommandCount = sqlSnapshot.TotalCommandCount,
                 ReviewSqlCommandCount = sqlSnapshot.ReviewCommandCount,
