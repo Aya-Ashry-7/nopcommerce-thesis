@@ -42,11 +42,6 @@ public partial interface IProductReviewService
         int pageIndex = 0, int pageSize = int.MaxValue);
 
     /// <summary>
-    /// Gets the approved review count and rating sum for a product and store without loading review entities.
-    /// </summary>
-    Task<(int Count, int RatingSum)> GetProductReviewSummaryAsync(int productId, int storeId);
-
-    /// <summary>
     /// Gets product review
     /// </summary>
     /// <param name="productReviewId">Product review identifier</param>

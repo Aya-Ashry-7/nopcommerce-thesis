@@ -652,12 +652,12 @@ public partial class ProductModelFactory : IProductModelFactory
 
             productReview = await _staticCacheManager.GetAsync(cacheKey, async () =>
             {
-                var (count, ratingSum) = await _productReviewService.GetProductReviewSummaryAsync(product.Id, currentStore.Id);
+                var productReviews = await _productReviewService.GetAllProductReviewsAsync(productId: product.Id, approved: true, storeId: currentStore.Id);
 
                 return new ProductReviewOverviewModel
                 {
-                    RatingSum = ratingSum,
-                    TotalReviews = count
+                    RatingSum = productReviews.Sum(pr => pr.Rating),
+                    TotalReviews = productReviews.Count
                 };
             });
         }

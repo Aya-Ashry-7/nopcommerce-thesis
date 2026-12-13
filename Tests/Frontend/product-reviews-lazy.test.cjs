@@ -42,7 +42,11 @@ function setup(useObserver = true) {
             };
         }
     };
-    const document = { getElementById: () => container, querySelector: () => null };
+    const document = {
+        getElementById: () => container,
+        querySelector: () => null,
+        createElement: () => ({ setAttribute() {} })
+    };
     vm.runInNewContext(source, { window: win, document, location: { hash: '' }, IntersectionObserver, $ });
     return { handlers, requests, container, status, button, get observer() { return observer; } };
 }
@@ -82,4 +86,21 @@ test('fallback waits until the component approaches the viewport', () => {
     s.handlers.scroll();
     assert.equal(s.requests.length, 1);
     assert.equal(s.handlers.scroll, undefined);
+});
+
+test('fallback activates review scripts when NodeList has no forEach', () => {
+    const s = setup(false);
+    let replacement;
+    const oldScript = {
+        attributes: [],
+        textContent: 'review script',
+        parentNode: { replaceChild(script) { replacement = script; } }
+    };
+    s.container.querySelectorAll = () => ({ 0: oldScript, length: 1 });
+    s.container.rect = { top: 950, bottom: 1070 };
+    s.handlers.scroll();
+    s.requests[0].done('<script>review script</script>', 'success', { getResponseHeader: () => '1' });
+    s.requests[0].always();
+    assert.equal(replacement.textContent, 'review script');
+    assert.equal(s.container['aria-busy'], 'false');
 });

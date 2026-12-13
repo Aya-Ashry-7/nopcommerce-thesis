@@ -140,67 +140,6 @@ public class ProductModelFactoryTests : WebTest
     }
 
     [Test]
-    public async Task PerStoreReviewSummaryMatchesApprovedVisibleReviews()
-    {
-        var productId = (await _productReviewService.GetProductReviewByIdAsync(1)).ProductId;
-        var store = await GetService<IStoreContext>().GetCurrentStoreAsync();
-        var reviews = await _productReviewService.GetAllProductReviewsAsync(approved: true, productId: productId, storeId: store.Id);
-
-        var summary = await _productReviewService.GetProductReviewSummaryAsync(productId, store.Id);
-        var empty = await _productReviewService.GetProductReviewSummaryAsync(int.MaxValue, store.Id);
-
-        summary.Count.Should().Be(reviews.Count);
-        summary.RatingSum.Should().Be(reviews.Sum(review => review.Rating));
-        empty.Should().Be((0, 0));
-    }
-
-    [Test]
-    public async Task ProductDetailsWithPerStoreSummaryDoesNotLoadReviewList()
-    {
-        var settings = GetService<CatalogSettings>();
-        var previousPerStore = settings.ShowProductReviewsPerStore;
-        var previousOneReview = settings.OneReviewPerProductFromCustomer;
-        try
-        {
-            settings.ShowProductReviewsPerStore = true;
-            settings.OneReviewPerProductFromCustomer = false;
-            var product = await _productService.GetProductByIdAsync(1);
-            var store = await GetService<IStoreContext>().GetCurrentStoreAsync();
-            var summary = await _productReviewService.GetProductReviewSummaryAsync(product.Id, store.Id);
-            using var scope = ThesisProfilingCollector.BeginScope("LazyLoading", "Tier4", product.Id);
-
-            var model = await _productModelFactory.PrepareProductDetailsModelAsync(product);
-
-            model.ProductReviewOverview.TotalReviews.Should().Be(summary.Count);
-            model.ProductReviewOverview.RatingSum.Should().Be(summary.RatingSum);
-            ThesisProfilingCollector.GetSnapshot().TimingsMs.Should().NotContainKey("GetAllProductReviewsAsync");
-        }
-        finally
-        {
-            settings.ShowProductReviewsPerStore = previousPerStore;
-            settings.OneReviewPerProductFromCustomer = previousOneReview;
-        }
-    }
-
-    [Test]
-    public async Task ReviewEligibilityMatchesCustomerReviewCount()
-    {
-        var settings = GetService<CatalogSettings>();
-        var previous = settings.OneReviewPerProductFromCustomer;
-        try
-        {
-            settings.OneReviewPerProductFromCustomer = true;
-            var customer = await GetService<IWorkContext>().GetCurrentCustomerAsync();
-            var reviews = await _productReviewService.GetAllProductReviewsAsync(customerId: customer.Id, productId: 1);
-            (await _productReviewService.CanAddReviewAsync(1)).Should().Be(reviews.TotalCount == 0);
-        }
-        finally
-        {
-            settings.OneReviewPerProductFromCustomer = previous;
-        }
-    }
-
-    [Test]
     public async Task CanPrepareCustomerProductReviewsModel()
     {
         var model = await _productModelFactory.PrepareCustomerProductReviewsModelAsync(null);

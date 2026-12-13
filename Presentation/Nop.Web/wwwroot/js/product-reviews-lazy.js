@@ -32,7 +32,7 @@
             loaded = true;
             if (observer) observer.disconnect();
             container.innerHTML = html;
-            container.querySelectorAll('script').forEach(function (oldScript) {
+            Array.prototype.forEach.call(container.querySelectorAll('script'), function (oldScript) {
                 var script = document.createElement('script');
                 Array.prototype.forEach.call(oldScript.attributes, function (attribute) {
                     script.setAttribute(attribute.name, attribute.value);
