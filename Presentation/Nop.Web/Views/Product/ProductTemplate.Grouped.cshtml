@@ -207,7 +207,14 @@
         <!--product reviews-->
         @if (Model.ProductReviewOverview.AllowCustomerReviews)
         {
-            @await Html.PartialAsync("_ProductReviews", Model.ProductReviews)
+            @if (Model.ProductReviews.ProductId > 0)
+            {
+                @await Html.PartialAsync("_ProductReviews", Model.ProductReviews)
+            }
+            else
+            {
+                @await Html.PartialAsync("_LazyProductReviews", Model)
+            }
         }
         @await Component.InvokeAsync(typeof(WidgetViewComponent), new { widgetZone = PublicWidgetZones.ProductDetailsBottom, additionalData = Model })
     </div>

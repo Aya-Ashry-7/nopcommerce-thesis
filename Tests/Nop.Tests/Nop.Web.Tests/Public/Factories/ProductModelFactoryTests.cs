@@ -1,6 +1,7 @@
 ﻿using FluentAssertions;
 using Nop.Core;
 using Nop.Core.Caching;
+using Nop.Core.Diagnostics;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Customers;
 using Nop.Core.Domain.Media;
@@ -112,6 +113,30 @@ public class ProductModelFactoryTests : WebTest
         model.ProductId.Should().Be(product.Id);
 
         model.Items.Any().Should().BeTrue();
+
+        var catalogSettings = GetService<CatalogSettings>();
+        var store = await GetService<IStoreContext>().GetCurrentStoreAsync();
+        var reviews = await _productReviewService.GetAllProductReviewsAsync(approved: true, productId: product.Id,
+            storeId: catalogSettings.ShowProductReviewsPerStore ? store.Id : 0);
+        model.Items.Select(item => item.Id).Should().Equal(reviews.Select(review => review.Id));
+        model.Items.Select(item => item.Title).Should().Equal(reviews.Select(review => review.Title));
+        model.Items.Select(item => item.ReviewText).Should().Equal(reviews.Select(review => review.ReviewText));
+    }
+
+    [Test]
+    public async Task ProductDetailsDoesNotPrepareReviewList()
+    {
+        var product = await _productService.GetProductByIdAsync(1);
+        using var scope = ThesisProfilingCollector.BeginScope("LazyLoading", "Tier4", product.Id);
+
+        var model = await _productModelFactory.PrepareProductDetailsModelAsync(product);
+
+        model.ProductReviewOverview.Should().NotBeNull();
+        model.ProductReviews.Items.Should().BeEmpty();
+        var snapshot = ThesisProfilingCollector.GetSnapshot();
+        snapshot.TimingsMs.Should().NotContainKey("PrepareProductReviewsModelAsync");
+        snapshot.TimingsMs.Should().NotContainKey("GetAllProductReviewsAsync");
+        snapshot.Metrics.Should().NotContainKey("ProductReviews.Count");
     }
 
     [Test]

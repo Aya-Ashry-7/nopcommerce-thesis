@@ -1661,8 +1661,6 @@ public partial class ProductModelFactory : IProductModelFactory
         //product review overview
         model.ProductReviewOverview = await PrepareProductReviewOverviewModelAsync(product);
 
-        model.ProductReviews = await PrepareProductReviewsModelAsync(product);
-
         if (await _permissionService.AuthorizeAsync(StandardPermission.PublicStore.DISPLAY_PRICES))
             model.TierPrices = await PrepareProductTierPriceModelsAsync(product);
 
