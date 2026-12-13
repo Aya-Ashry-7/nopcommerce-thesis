@@ -1,4 +1,5 @@
-﻿using Nop.Core;
+﻿using LinqToDB;
+using Nop.Core;
 using Nop.Core.Diagnostics;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Localization;
@@ -272,6 +273,22 @@ public partial class ProductReviewService : IProductReviewService
         return productReviews;
     }
 
+    public virtual async Task<(int Count, int RatingSum)> GetProductReviewSummaryAsync(int productId, int storeId)
+    {
+        var products = _productRepository.Table.Where(product => product.Published && !product.Deleted);
+        products = await _storeMappingService.ApplyStoreMapping(products, storeId);
+        products = await _aclService.ApplyAcl(products, await _workContext.GetCurrentCustomerAsync());
+
+        var reviews = _productReviewRepository.Table.Where(review =>
+            review.ProductId == productId && review.IsApproved &&
+            (storeId == 0 || review.StoreId == storeId) &&
+            products.Any(product => product.Id == review.ProductId));
+        var summary = await reviews.GroupBy(review => review.ProductId)
+            .Select(group => new { Count = group.Count(), RatingSum = group.Sum(review => review.Rating) })
+            .FirstOrDefaultAsync(CancellationToken.None);
+        return summary == null ? (0, 0) : (summary.Count, summary.RatingSum);
+    }
+
     /// <summary>
     /// Gets product review
     /// </summary>
@@ -431,7 +448,7 @@ public partial class ProductReviewService : IProductReviewService
         var customer = await _workContext.GetCurrentCustomerAsync();
 
         if (_catalogSettings.OneReviewPerProductFromCustomer)
-            return (await GetAllProductReviewsAsync(customerId: customer.Id, productId: productId, storeId: storeId)).TotalCount == 0;
+            return (await GetAllProductReviewsAsync(customerId: customer.Id, productId: productId, storeId: storeId, pageSize: 1)).TotalCount == 0;
 
         return true;
     }

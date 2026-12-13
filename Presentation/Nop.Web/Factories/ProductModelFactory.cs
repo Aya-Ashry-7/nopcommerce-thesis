@@ -652,12 +652,12 @@ public partial class ProductModelFactory : IProductModelFactory
 
             productReview = await _staticCacheManager.GetAsync(cacheKey, async () =>
             {
-                var productReviews = await _productReviewService.GetAllProductReviewsAsync(productId: product.Id, approved: true, storeId: currentStore.Id);
+                var (count, ratingSum) = await _productReviewService.GetProductReviewSummaryAsync(product.Id, currentStore.Id);
 
                 return new ProductReviewOverviewModel
                 {
-                    RatingSum = productReviews.Sum(pr => pr.Rating),
-                    TotalReviews = productReviews.Count
+                    RatingSum = ratingSum,
+                    TotalReviews = count
                 };
             });
         }
@@ -1660,8 +1660,6 @@ public partial class ProductModelFactory : IProductModelFactory
 
         //product review overview
         model.ProductReviewOverview = await PrepareProductReviewOverviewModelAsync(product);
-
-        model.ProductReviews = await PrepareProductReviewsModelAsync(product);
 
         if (await _permissionService.AuthorizeAsync(StandardPermission.PublicStore.DISPLAY_PRICES))
             model.TierPrices = await PrepareProductTierPriceModelsAsync(product);

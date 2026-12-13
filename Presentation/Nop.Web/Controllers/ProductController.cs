@@ -229,6 +229,7 @@ public partial class ProductController : BasePublicController
             var measurementRecord = new MeasurementRecord
             {
                 MeasuredOnUtc = DateTime.UtcNow,
+                Operation = nameof(ProductDetails),
                 CommitSha = Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "unknown",
                 Scenario = profilingSnapshot.Scenario,
                 DatasetTier = profilingSnapshot.DatasetTier,
@@ -350,6 +351,33 @@ public partial class ProductController : BasePublicController
 
     #region Product reviews
 
+    [HttpGet]
+    [CheckLanguageSeoCode(ignore: true)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [TypeFilter(typeof(DeferredReviewProfilingFilter))]
+    public virtual async Task<IActionResult> LoadProductReviews(int productId)
+    {
+        var product = await _productService.GetProductByIdAsync(productId);
+        if (product == null || product.Deleted || !product.VisibleIndividually || !product.AllowCustomerReviews)
+            return NotFound();
+
+        var notAvailable = (!product.Published && !_catalogSettings.AllowViewUnpublishedProductPage) ||
+            !await _aclService.AuthorizeAsync(product) ||
+            !await _storeMappingService.AuthorizeAsync(product) ||
+            !_productService.ProductIsAvailable(product);
+        var hasAdminAccess = await _permissionService.AuthorizeAsync(StandardPermission.Security.ACCESS_ADMIN_PANEL) &&
+            await _permissionService.AuthorizeAsync(StandardPermission.Catalog.PRODUCTS_VIEW);
+        if (notAvailable && !hasAdminAccess)
+            return NotFound();
+
+        var model = await _productModelFactory.PrepareProductReviewsModelAsync(product);
+        if (Request.Headers.XRequestedWith != "XMLHttpRequest")
+            return View("ProductReviewsStandalone", model);
+
+        Response.Headers["X-Product-Reviews"] = "1";
+        return PartialView("_ProductReviews", model);
+    }
+
     [HttpPost, ActionName("ProductReviews")]
     [ValidateCaptcha]
     public virtual async Task<IActionResult> ProductReviewsAdd(int productId, ProductReviewsModel model, bool captchaValid)
@@ -421,6 +449,7 @@ public partial class ProductController : BasePublicController
 
         //model
         var productModel = await _productModelFactory.PrepareProductDetailsModelAsync(product);
+        productModel.ProductReviews = await _productModelFactory.PrepareProductReviewsModelAsync(product);
         //template
         var productTemplateViewPath = await _productModelFactory.PrepareProductTemplateViewPathAsync(product);
 
