@@ -47,6 +47,7 @@ public partial class ProductController : BasePublicController
     protected readonly IPermissionService _permissionService;
     protected readonly IProductAttributeParser _productAttributeParser;
     protected readonly IProductModelFactory _productModelFactory;
+    protected readonly IProductReviewsLoadingCoordinator _productReviewsLoadingCoordinator;
     protected readonly IProductReviewService _productReviewService;
     protected readonly IProductService _productService;
     protected readonly IRecentlyViewedProductsService _recentlyViewedProductsService;
@@ -83,6 +84,7 @@ public partial class ProductController : BasePublicController
         IPermissionService permissionService,
         IProductAttributeParser productAttributeParser,
         IProductModelFactory productModelFactory,
+        IProductReviewsLoadingCoordinator productReviewsLoadingCoordinator,
         IProductReviewService productReviewService,
         IProductService productService,
         IRecentlyViewedProductsService recentlyViewedProductsService,
@@ -115,6 +117,7 @@ public partial class ProductController : BasePublicController
         _permissionService = permissionService;
         _productAttributeParser = productAttributeParser;
         _productModelFactory = productModelFactory;
+        _productReviewsLoadingCoordinator = productReviewsLoadingCoordinator;
         _productReviewService = productReviewService;
         _productService = productService;
         _reviewTypeService = reviewTypeService;
@@ -229,6 +232,7 @@ public partial class ProductController : BasePublicController
             var measurementRecord = new MeasurementRecord
             {
                 MeasuredOnUtc = DateTime.UtcNow,
+                Operation = nameof(ProductDetails),
                 CommitSha = Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "unknown",
                 Scenario = profilingSnapshot.Scenario,
                 DatasetTier = profilingSnapshot.DatasetTier,
@@ -351,6 +355,33 @@ public partial class ProductController : BasePublicController
 
     #region Product reviews
 
+    [HttpGet]
+    [CheckLanguageSeoCode(ignore: true)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [TypeFilter(typeof(DeferredReviewProfilingFilter))]
+    public virtual async Task<IActionResult> LoadProductReviews(int productId)
+    {
+        var product = await _productService.GetProductByIdAsync(productId);
+        if (product == null || product.Deleted || !product.VisibleIndividually || !product.AllowCustomerReviews)
+            return NotFound();
+
+        var notAvailable = (!product.Published && !_catalogSettings.AllowViewUnpublishedProductPage) ||
+            !await _aclService.AuthorizeAsync(product) ||
+            !await _storeMappingService.AuthorizeAsync(product) ||
+            !_productService.ProductIsAvailable(product);
+        var hasAdminAccess = await _permissionService.AuthorizeAsync(StandardPermission.Security.ACCESS_ADMIN_PANEL) &&
+            await _permissionService.AuthorizeAsync(StandardPermission.Catalog.PRODUCTS_VIEW);
+        if (notAvailable && !hasAdminAccess)
+            return NotFound();
+
+        var loadingResult = await _productReviewsLoadingCoordinator.LoadAsync(product);
+        if (Request.Headers.XRequestedWith != "XMLHttpRequest")
+            return View("ProductReviewsStandalone", loadingResult.Model);
+
+        Response.Headers["X-Product-Reviews"] = "1";
+        return PartialView("_ProductReviews", loadingResult.Model);
+    }
+
     [HttpPost, ActionName("ProductReviews")]
     [ValidateCaptcha]
     public virtual async Task<IActionResult> ProductReviewsAdd(int productId, ProductReviewsModel model, bool captchaValid)
@@ -422,6 +453,7 @@ public partial class ProductController : BasePublicController
 
         //model
         var productModel = await _productModelFactory.PrepareProductDetailsModelAsync(product);
+        productModel.ProductReviews = await _productModelFactory.PrepareProductReviewsModelAsync(product);
         //template
         var productTemplateViewPath = await _productModelFactory.PrepareProductTemplateViewPathAsync(product);
 
