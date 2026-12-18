@@ -1,0 +1,10 @@
+@model ProductDetailsModel
+
+<div id="lazy-product-reviews" class="page product-reviews" data-url="@Url.Action("LoadProductReviews", "Product", new { productId = Model.Id })" aria-busy="false" style="min-height: 120px">
+    <span id="productreviews"></span>
+    <span id="addreview"></span>
+    <p role="status" data-loading="@T("Common.Wait")" data-error="@T("Common.Error")"></p>
+    <button type="button" class="button-2 lazy-reviews-load">@T("Common.Show") @T("Reviews.ExistingReviews")</button>
+    <noscript><a href="@Url.Action("LoadProductReviews", "Product", new { productId = Model.Id })">@T("Reviews.ExistingReviews")</a></noscript>
+</div>
+<script asp-location="Footer" src="~/js/product-reviews-lazy.js"></script>

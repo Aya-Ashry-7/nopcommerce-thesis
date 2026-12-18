@@ -6,6 +6,8 @@ public partial record MeasurementRecord
 
     public string CommitSha { get; init; }
 
+    public string Operation { get; init; }
+
     public string Scenario { get; init; }
 
     public string DatasetTier { get; init; }

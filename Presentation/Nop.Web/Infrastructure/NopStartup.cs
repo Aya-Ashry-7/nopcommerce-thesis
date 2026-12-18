@@ -25,6 +25,7 @@ public partial class NopStartup : INopStartup
         services.AddScoped<ISqlCountingScope, SqlCountingScope>();
         services.AddScoped<IMeasurementWriter, MeasurementWriter>();
         services.AddScoped<IThesisReviewDatasetService, ThesisReviewDatasetService>();
+        services.AddScoped<IProductReviewsLoadingCoordinator, ProductReviewsLoadingCoordinator>();
 
         //installation localization service
         services.AddScoped<IInstallationLocalizationService, InstallationLocalizationService>();

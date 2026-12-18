@@ -26,6 +26,7 @@ using Nop.Services.Stores;
 using Nop.Services.Tax;
 using Nop.Services.Vendors;
 using Nop.Web.Factories;
+using Nop.Web.Infrastructure.Thesis;
 using Nop.Web.Models.Catalog;
 using NUnit.Framework;
 
@@ -113,37 +114,85 @@ public class ProductModelFactoryTests : WebTest
         model.ProductId.Should().Be(product.Id);
 
         model.Items.Any().Should().BeTrue();
+
+        var catalogSettings = GetService<CatalogSettings>();
+        var store = await GetService<IStoreContext>().GetCurrentStoreAsync();
+        var reviews = await _productReviewService.GetAllProductReviewsAsync(approved: true, productId: product.Id,
+            storeId: catalogSettings.ShowProductReviewsPerStore ? store.Id : 0);
+        model.Items.Select(item => item.Id).Should().Equal(reviews.Select(review => review.Id));
+        model.Items.Select(item => item.Title).Should().Equal(reviews.Select(review => review.Title));
+        model.Items.Select(item => item.ReviewText).Should().Equal(reviews.Select(review => review.ReviewText));
     }
 
     [Test]
-    public async Task ProductReviewsForDetailsAreCachedByTheProductModelFactory()
+    public async Task ProductDetailsDoesNotPrepareReviewList()
+    {
+        var product = await _productService.GetProductByIdAsync(1);
+        using var scope = ThesisProfilingCollector.BeginScope("LazyLoading", "Tier4", product.Id);
+
+        var model = await _productModelFactory.PrepareProductDetailsModelAsync(product);
+
+        model.ProductReviewOverview.Should().NotBeNull();
+        model.ProductReviews.Items.Should().BeEmpty();
+        var snapshot = ThesisProfilingCollector.GetSnapshot();
+        snapshot.TimingsMs.Should().NotContainKey("PrepareProductReviewsModelAsync");
+        snapshot.TimingsMs.Should().NotContainKey("GetAllProductReviewsAsync");
+        snapshot.Metrics.Should().NotContainKey("ProductReviews.Count");
+    }
+
+    [Test]
+    public async Task DeferredReviewsUseTheCacheAndReviewChangesInvalidateIt()
     {
         var productId = (await _productReviewService.GetProductReviewByIdAsync(1)).ProductId;
         var product = await _productService.GetProductByIdAsync(productId);
+        var coordinator = new ProductReviewsLoadingCoordinator(_productModelFactory);
         var cacheManager = GetService<IStaticCacheManager>();
         await cacheManager.RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, productId);
+        ProductReview updatedReview = null;
+        var originalTitle = string.Empty;
 
         try
         {
             using (ThesisProfilingCollector.BeginScope("CacheTest", "Tier0", productId))
             {
-                var firstModel = await _productModelFactory.PrepareProductReviewsModelAsync(product);
+                var firstResult = await coordinator.LoadAsync(product);
                 var firstSnapshot = ThesisProfilingCollector.GetSnapshot();
 
+                firstResult.CacheHit.Should().BeFalse();
                 firstSnapshot.Metrics["ProductReviews.CacheHit"].Should().Be(0);
+                firstSnapshot.TimingsMs.Should().ContainKey("GetAllProductReviewsAsync");
 
                 using (ThesisProfilingCollector.BeginScope("CacheTest", "Tier0", productId))
                 {
-                    var secondModel = await _productModelFactory.PrepareProductReviewsModelAsync(product);
+                    var secondResult = await coordinator.LoadAsync(product);
                     var secondSnapshot = ThesisProfilingCollector.GetSnapshot();
 
+                    secondResult.CacheHit.Should().BeTrue();
                     secondSnapshot.Metrics["ProductReviews.CacheHit"].Should().Be(1);
-                    secondModel.Items.Select(review => review.Id).Should().Equal(firstModel.Items.Select(review => review.Id));
+                    secondSnapshot.TimingsMs.Should().NotContainKey("GetAllProductReviewsAsync");
+                    secondResult.Model.Items.Select(review => review.Id).Should().Equal(firstResult.Model.Items.Select(review => review.Id));
+                }
+
+                updatedReview = await _productReviewService.GetProductReviewByIdAsync(firstResult.Model.Items.First().Id);
+                originalTitle = updatedReview.Title;
+                updatedReview.Title = $"{originalTitle} [Scenario 4 invalidation]";
+                await _productReviewService.UpdateProductReviewAsync(updatedReview);
+
+                using (ThesisProfilingCollector.BeginScope("CacheTest", "Tier0", productId))
+                {
+                    var updatedResult = await coordinator.LoadAsync(product);
+                    updatedResult.CacheHit.Should().BeFalse();
+                    updatedResult.Model.Items.Single(review => review.Id == updatedReview.Id).Title.Should().Be(updatedReview.Title);
                 }
             }
         }
         finally
         {
+            if (updatedReview != null)
+            {
+                updatedReview.Title = originalTitle;
+                await _productReviewService.UpdateProductReviewAsync(updatedReview);
+            }
             await cacheManager.RemoveByPrefixAsync(NopCatalogDefaults.ProductReviewsForDetailsPrefix, productId);
         }
     }
